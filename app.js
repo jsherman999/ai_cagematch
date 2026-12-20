@@ -1,11 +1,12 @@
 import { createUsageLedger } from './lib/usage.js';
 import { DEFAULT_AXES, validateAxes } from './lib/axes.js?v=simcluster-1';
 import { heightScale } from './lib/height.js';
+import { snapshotLink, readSnapshot } from './lib/snapshot.js';
 import { checkUnlisted, coreSize, simclusterScore, snapshotDate, snapshotScore } from './lib/simcluster.js';
 import { createThreadProgress } from './lib/progress.js?v=poster-progress-1';
 import { installGraphGestures } from './lib/gestures.js';
 import { providers, detectProvider, selectProvider } from './lib/providers.js';
-import { listModels, analyze, generateAxes } from './lib/analysis.js?v=simcluster-1';
+import { listModels, analyze, generateAxes } from './lib/analysis.js?v=share-1';
 import { parseThreadURL } from './lib/threads.js';
 
 const $=id=>document.getElementById(id);
@@ -18,6 +19,8 @@ let activeAxes=DEFAULT_AXES,presetCounter=0;
 const palette=['#daa1b8','#cfb7f4','#b7ace7','#b8c9ef','#b1dfd1','#c2e6ba','#e6d5a8','#d8bca4','#a6cad5','#d8d5c4'];
 let people=[],selected=0,width=0,height=0,projected=[],yaw=-.5,tilt=.65,zoom=1,demo=true;
 let heightMode='posts',scoreController=null;
+const sharedView=new URLSearchParams(location.search).has('view')||location.hash.startsWith('#graph=');
+let source=null,captured,directory=snapshotDate;
 const gold='#ffce7c';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const classified=p=>Number.isFinite(p.potential)&&Number.isFinite(p.outlook);
@@ -128,13 +131,13 @@ function showSimcluster(p){
  row.append(node('span','Simcluster score'),node('span',scoreText(p)));
  box.replaceChildren(row);
  if(!score){
-  box.append(node('p',score===undefined?'Checking public mutual follows on Bluesky…':'Outside the snapshot. The public follow check did not finish.'));
+  box.append(node('p',sharedView?'No score was available when this graph was shared.':score===undefined?'Checking public mutual follows on Bluesky…':'Outside the snapshot. The public follow check did not finish.'));
   return;
  }
  const track=node('div',undefined,'track'),fill=node('div',undefined,'fill');
  fill.style.width=score.percent+'%';track.append(fill);
- const source=demo?'Fictional demo':score.group?`${score.group} · snapshot ${snapshotDate}`:'Live Bluesky check · outside snapshot';
- box.append(track,node('p',`Mutual follows with ${score.mutuals} of ${score.total} core accounts. ${source}.`));
+ const origin=demo?'Fictional demo':score.group?`${score.group} · snapshot ${directory}`:sharedView?'Bluesky check at capture':'Live Bluesky check · outside snapshot';
+ box.append(track,node('p',`Mutual follows with ${score.mutuals} of ${score.total} core accounts. ${origin}.`));
 }
 function select(i){
  selected=i;
@@ -147,6 +150,14 @@ function select(i){
  }
  const sim=node('div');sim.id='sim-detail';detail.append(sim);showSimcluster(p);
  if(p.centeredAxes?.length)detail.append(node('p',`Centered for lack of evidence: ${p.centeredAxes.map(key=>activeAxes[key].name).join(' and ')}. Centered scores indicate uncertainty, not necessarily a neutral view.`));
+ if(sharedView){
+  detail.append(node('p',demo?'Fictional demo data.':`Shared estimate · ${p.confidence} confidence`));
+  p.evidence.forEach((e,index)=>{
+   const a=node('a',`Supporting post ${index+1} ↗`,'post-link');
+   a.href=e.url;a.target='_blank';a.rel='noopener noreferrer';detail.append(a);
+  });
+  draw();return;
+ }
  detail.append(node('p',`${demo?'Demo estimate':`Model estimate · ${p.confidence} confidence`}. ${p.rationale}`));
  for(const e of p.evidence||[]){
   const box=node('blockquote',undefined,'evidence');box.append(node('p',`“${e.quote}”`));
@@ -158,10 +169,12 @@ function select(i){
 function updateScoreDisplay(){
  const pending=people.filter(p=>p.simcluster===undefined).length;
  const missing=people.filter(p=>p.simcluster===null).length;
+ $('share-graph').disabled=!people.length||pending>0;
+ $('share-graph').title=pending?'Wait for Simcluster checks or stop them to share now.':'Copy a public snapshot of this graph and its current view';
  $('score-state').hidden=!(pending||missing);
  $('stop-checks').hidden=!pending;
  const checks=[pending&&`Checking ${pending}`,missing&&`${missing} unavailable`].filter(Boolean).join(' · ');
- $('score-status').textContent=checks?`Simcluster · ${checks}. Dashed rings mark missing scores and sit on the floor in % view.`:'';
+ $('score-status').textContent=checks?`Simcluster · ${checks}. Dashed rings mark missing scores at the base in % view.${pending?' Finish or stop checks to share.':''}`:'';
  $('scores').textContent=people.map((p,i)=>{
   const button=$('people').children[i];
   button.title=`${p.name} · ${p.count} ${p.count===1?'post':'posts'} · Simcluster ${scoreText(p)}`;
@@ -186,21 +199,23 @@ async function checkScores(unlisted){
  if(pending.has(people[selected]?.id))showSimcluster(people[selected]);
  updateScoreDisplay();draw();
 }
-function renderPeople(){
+function renderPeople(initialSelection=0){
  scoreController?.abort();scoreController=null;
+ $('share-feedback').hidden=true;$('share-url').hidden=true;$('share-url').value='';
  $('graph-settings').hidden=showingProgress;
  const list=$('people');list.replaceChildren();
  people.forEach((p,i)=>{
   // Undefined is pending. Null is an unavailable result and zero is a valid score.
-  if(!demo)p.simcluster=snapshotScore(p.id)??undefined;
+  if(!demo&&!sharedView)p.simcluster=snapshotScore(p.id)??undefined;
   const b=node('button',undefined,'person');b.type='button';
   const dot=node('span',undefined,'dot');dot.style.background=palette[i%palette.length];b.append(dot,node('span',p.name,'name'),node('span',String(p.count),'count'));b.onclick=()=>select(i);list.append(b);
  });
- updateScoreDisplay();select(0);
+ updateScoreDisplay();select(initialSelection);
  const unlisted=people.filter(p=>p.simcluster===undefined);
  if(unlisted.length)checkScores(unlisted);
 }
 function generateDemo(){
+ source=null;captured=new Date().toISOString();
  showingProgress=false;progress.hide();canvas.hidden=false;
  const names=['Alex','Morgan','Sam','Riley','Jordan','Casey','Quinn','Avery','Charlie','Taylor','Jamie','Drew','Robin','Skyler','Cameron','Sage','Blake','Reese','Rowan','Emery'];
  people=names.map((name,i)=>({id:`demo-${i}`,name,handle:name.toLowerCase(),potential:Math.round(8+Math.random()*84),outlook:Math.round(8+Math.random()*84),count:1+Math.floor(Math.random()*20),confidence:'low',rationale:'Fictional data for exploring the graph.',evidence:[]})).sort((a,b)=>b.count-a.count);
@@ -280,6 +295,8 @@ $('analysis-form').onsubmit=async event=>{
   progress.start();status('Fetching this thread and counting its posts…');
   const result=await analyze(payload,{signal:analysisController.signal,onUsage:recordUsage,onPost:post=>progress.add(post),onAssessment:event=>progress.assessment(event),onProgress:message=>{status(message);progress.stage(message);}});
   if(!Array.isArray(result.people)||result.people.some(p=>!Number.isInteger(p.count)||p.count<1||typeof p.name!=='string'))throw Error('The analysis returned invalid results.');
+  captured=result.analyzedAt;
+  source={url:result.url,totalPosts:result.totalPosts,totalAuthors:result.totalAuthors,incomplete:result.incomplete,sampled:result.sampled};
   showingProgress=false;progress.hide();canvas.hidden=false;people=result.people;activeAxes=result.axes;updateAxisSummary();demo=false;renderPeople();reset();
   $('sample').textContent=`${result.platform.toUpperCase()} · ${people.length} POSTERS · ${result.totalPosts} POSTS`;
   $('people-badge').textContent='MODEL ESTIMATES';
@@ -342,8 +359,82 @@ $('generate-axes').onclick=async()=>{
  }catch(e){status(e.name==='AbortError'?'Axis generation cancelled.':e.message,e.name!=='AbortError');}
  finally{busy=false;$('fields').disabled=false;$('shuffle').disabled=false;$('cancel').hidden=true;$('analyze').disabled=!$('model').value;analysisController=null;}
 };
-updateAxisSummary();
-generateDemo();
+$('share-graph').onclick=async()=>{
+ const button=$('share-graph'),feedback=$('share-feedback'),manual=$('share-url');
+ if(button.disabled)return;
+ const crowd=people;
+ button.disabled=true;manual.hidden=true;feedback.hidden=false;
+ feedback.textContent='Preparing graph link…';
+ const link=snapshotLink({
+  axes:activeAxes,people,source,captured,directory,
+  view:{heightMode,selected,yaw:yaw%(2*Math.PI),tilt,zoom}
+ },location.href);
+ try{
+  // Start the clipboard operation inside the click for browsers that require
+  // user activation before the asynchronous compression finishes.
+  if(navigator.clipboard?.write&&window.ClipboardItem){
+   const content=link.then(url=>new Blob([url],{type:'text/plain'}));
+   await navigator.clipboard.write([new ClipboardItem({'text/plain':content})]);
+  }else{
+   await navigator.clipboard.writeText(await link);
+  }
+  if(people===crowd)feedback.textContent='Link copied. Paste it into Bluesky to share this snapshot. Anyone with the link can explore it.';
+ }catch{
+  try{
+   const url=await link;
+   if(people!==crowd)return;
+   feedback.textContent='Copy this link manually. Anyone with it can explore the snapshot.';
+   manual.value=url;manual.hidden=false;manual.focus();manual.select();
+  }catch(error){
+   if(people===crowd)feedback.textContent=error.message==='Graph too large'?'This graph is too large to fit in a share link.':'Could not make a snapshot. Try sharing from an up-to-date browser.';
+  }
+ }finally{
+  if(people===crowd)button.disabled=false;
+ }
+};
+
+async function openSharedGraph(){
+ document.body.classList.add('snapshot');
+ const panels=[$('graph-settings'),...document.querySelectorAll('.canvas-wrap,aside,.plot-tools')];
+ $('snapshot-banner').hidden=false;
+ $('shuffle').hidden=true;
+ for(const panel of panels)panel.hidden=true;
+ $('sample').textContent='SHARED SNAPSHOT';
+ let graph;
+ try{
+  graph=await readSnapshot(location.hash);
+ }catch{
+  $('snapshot-title').textContent='This graph could not be opened';
+  $('snapshot-info').textContent='The link may be incomplete or unsupported. Try the full link in an up-to-date browser.';
+  return;
+ }
+ ({source,captured,directory,people,axes:activeAxes}=graph);
+ demo=source===null;
+ $('snapshot-title').textContent=activeAxes.name;
+ $('snapshot-info').textContent=`${demo?'Fictional demo':'Shared estimates'} · ${new Date(captured).toLocaleString()} · ${people.length} ${people.length===1?'poster':'posters'}`;
+ $('people-badge').textContent=demo?'DEMO':'SHARED ESTIMATES';
+ $('snapshot-date').textContent=directory;
+ if(source){
+  $('snapshot-thread').href=source.url;$('snapshot-thread').hidden=false;
+  $('coverage').textContent=`${source.totalPosts} retrieved posts by ${source.totalAuthors} authors. Ranked by retrieved post count. ${source.incomplete?'Thread coverage was incomplete. ':''}${source.sampled?'Some text was sampled. ':''}These estimates come from the sender. The viewer does not verify them or fetch new posts.`;
+ }else{
+  $('sample').textContent='SHARED SNAPSHOT · FICTIONAL DEMO';
+  $('coverage').textContent='All people, opinions and Simcluster scores in this demo are fictional.';
+ }
+ document.querySelector('.aside-copy').textContent='Select a poster to inspect their saved scores. Numbers beside names show post counts.';
+ for(const panel of panels)panel.hidden=false;
+ setHeight(graph.view.heightMode);
+ ({yaw,tilt,zoom}=graph.view);
+ $('top').setAttribute('aria-pressed',String(tilt>=1.55));
+ updateAxisSummary();renderPeople(graph.view.selected);
+}
+window.addEventListener('hashchange',()=>{if(sharedView||location.hash.startsWith('#graph='))location.reload();});
+if(sharedView){
+ openSharedGraph();
+}else{
+ $('analysis-form').hidden=false;
+ updateAxisSummary();generateDemo();
+}
 
 function recordUsage(event){
  usageLedger.record(event);

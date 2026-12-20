@@ -5,13 +5,18 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Forum Freud</title>
-<link rel="stylesheet" href="style.css?v=simcluster-1">
+<link rel="stylesheet" href="style.css?v=share-1">
 </head>
 <body>
 <main class="workspace" aria-label="Forum Freud">
 <section class="plot-panel" aria-label="The opinion map">
-<div class="entry-panel"><header><h1><span class="live-dot"></span>Forum Freud</h1><span id="sample">DEMO · 20 FICTIONAL PEOPLE</span></header>
-<form id="analysis-form">
+<div class="entry-panel"><header><h1><span class="live-dot"></span>Forum Freud</h1><span id="sample">LOADING GRAPH</span></header>
+<div id="snapshot-banner" hidden>
+<h2 id="snapshot-title">Opening shared graph…</h2>
+<p id="snapshot-info" role="status"></p>
+<div><a id="snapshot-thread" target="_blank" rel="noopener noreferrer" hidden>View Bluesky thread ↗</a><a href="./">Open Forum Freud</a></div>
+</div>
+<form id="analysis-form" hidden>
 <fieldset id="fields">
 <div class="input-grid">
 <label>Provider API key<input id="api-key" type="password" placeholder="Paste your API key" autocomplete="off" required aria-describedby="provider-hint"></label>
@@ -40,8 +45,11 @@
 <button id="height-posts" type="button" aria-pressed="true">Post count</button><button id="height-simcluster" type="button" aria-pressed="false">Simcluster %</button>
 </div>
 <button type="button" id="score-key" aria-expanded="false" aria-controls="score-method"><span class="ring-key" aria-hidden="true"></span>Rings show Simcluster score</button>
+<button type="button" id="share-graph" class="primary" title="Copy a public snapshot of this graph and its current view" disabled>Share graph</button>
 </div>
-<p id="score-method" hidden>A 25% score means the poster and one in four <a href="https://simcluster.net/about" target="_blank" rel="noopener noreferrer">Simcluster</a> core accounts follow each other. Forum Freud excludes the poster’s own account. The <a href="https://simcluster.net/map" target="_blank" rel="noopener noreferrer">map</a> snapshot from <span id="snapshot-date"></span> supplies the core list and mutual counts for listed accounts. We check public Bluesky follows for other posters. The score measures connections and does not establish membership. Demo scores are fictional.</p>
+<p id="share-feedback" role="status" hidden></p>
+<input id="share-url" type="text" readonly hidden aria-label="Graph link to copy" spellcheck="false">
+<p id="score-method" hidden>A 25% score means the poster and one in four <a href="https://simcluster.net/about" target="_blank" rel="noopener noreferrer">Simcluster</a> core accounts follow each other. Forum Freud excludes the poster’s own account. The <a href="https://simcluster.net/map" target="_blank" rel="noopener noreferrer">map</a> snapshot from <span id="snapshot-date"></span> supplies the core list and mutual counts for listed accounts. During analysis, Forum Freud checks public Bluesky follows for other posters. The score measures connections and does not establish membership. Demo scores are fictional.</p>
 <div id="score-state" hidden><span id="score-status" role="status"></span><button type="button" id="stop-checks">Stop checks</button></div>
 </div>
 <div class="canvas-wrap"><div id="thread-progress" hidden>
@@ -59,5 +67,5 @@
 <div id="people"></div><div id="detail" aria-live="polite"></div><button id="shuffle" type="button">New demo crowd ↗</button>
 </aside>
 </main>
-<script src="app.js?v=simcluster-1" type="module"></script>
+<script src="app.js?v=share-1" type="module"></script>
 </body></html>

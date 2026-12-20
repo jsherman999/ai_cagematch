@@ -11,6 +11,7 @@ A Bluesky-only, browser-only app. No backend, Docker, proxy, build step, or runt
 3. The browser fetches the provider's model list. Choose a text chat model, then click **Analyze thread**.
 4. Inspect the top 20 posters, ranked by the number of retrieved posts in that thread. Select a poster to see scores, confidence, rationale, and supporting post links.
 5. Use **Height** above the graph to switch between **Post count** and **Simcluster %**. The switch preserves the ranking, selection, opinion axes and evidence without another model call. Switching height from top-down brings the graph back to 3D.
+6. Choose **Share graph** to copy a snapshot link. Paste it into a Bluesky post or reply. Anyone with the link can open the interactive graph without an API key.
 
 The initial graph contains **20 fictional demo posters** and works without a key. **New demo crowd** regenerates that sample without network calls. Demo data is always labeled.
 
@@ -21,6 +22,16 @@ The default graph uses three axes.
 - **Height** defaults to the retrieved post count. **Simcluster %** uses a fixed scale from 0 to 100. The browser calculates both values.
 
 Drag or use arrow keys to rotate, pinch with two fingers, scroll, or use +/− to zoom, and press 0 to reset. Mobile graph labels use a smaller font; one finger rotates and two fingers zoom without rotating. Top-down view hides height; counts remain in the people list. Every top-20 poster is plotted. One post can support a directional estimate. Weak or ambiguous evidence is placed near the center independently on each axis; missing evidence or legacy null scores use 50 (the graph origin), with uncertain fallbacks labeled in the details. A centered position does not necessarily mean an explicitly neutral view. Starting analysis clears the previous graph and people. The graph panel shows discovered posters with animated, deduplicated retrieved-post counts (up to 20 cards), then a model-analysis stage with red cards for active requests, green cards for completed assessments, a completion counter, and elapsed time. Each request assesses one poster, with at most two concurrent requests and a five-minute timeout per request (retrieval and model listing retain two-minute timeouts). This sends up to 20 model requests and repeats the prompt for each, which can increase token costs; there are no automatic retries. The active color indicates an outstanding request, not visibility into the model’s internal reasoning. The finished graph appears only after validated results arrive. Failed or cancelled analysis leaves a stopped progress view; retry or load a new demo crowd. Reduced-motion preferences disable the animations.
+
+## Sharing on GitHub Pages
+
+**Share graph** becomes available when the graph is ready. Wait for Simcluster checks to finish or choose **Stop checks** to share with remaining scores marked unavailable. If the browser blocks clipboard access, the app selects the full link for manual copying. Pasting the complete URL into the Bluesky composer lets it [shorten the visible text while retaining the link destination](https://github.com/bluesky-social/social-app/blob/main/src/lib/strings/rich-text-manip.ts). Some other clients can truncate long URLs or remove the fragment.
+
+A shared link opens directly on the graph. Readers can rotate, zoom, switch height, select posters and share a different view. The link freezes the analyzed crowd, post counts, confidence and uncertainty, opinion scores, Simcluster counts and denominators, axis labels, camera and selection. Links to the source thread and supporting posts open Bluesky separately. Demo snapshots stay labeled as fictional. Opening a snapshot only loads the site's static assets. New replies, changes in the Simcluster directory and follow changes do not change an existing snapshot.
+
+**Treat the link as public.** It contains display names, handles, visible axis labels, scores, analysis time and public post references. It excludes provider credentials, usage records, axis instructions, quoted text, model rationale and other post text. Anyone with a copy can read or modify the encoded data. The viewer cannot authenticate the sender or verify the estimates. There is no server-side snapshot to revoke or delete.
+
+The browser encodes a versioned, compressed snapshot after `?view#graph=1.`. No database, link shortener or GitHub write access is involved. The viewer validates the data and limits decompression to 48 KiB. If the fragment would exceed 6,000 characters, the app first drops individual supporting-post links while keeping the source thread. If the graph still exceeds that limit, it reports an error. Sharing and viewing require browsers supporting the [Compression Streams API](https://developer.mozilla.org/en-US/docs/Web/API/Compression_Streams_API).
 
 ## Simcluster score
 
@@ -78,7 +89,7 @@ npm test
 
 No package installation is needed. Keep GitHub Pages set to deploy `main` from `/ (root)`. Publish `index.html`, `style.css`, `app.js`, the `lib/` folder, and `.nojekyll`. Relative imports work under `/ai_cagematch/`. There is no backend URL to configure.
 
-Tests cover Simcluster scoring, incomplete follow checks, height scales, local provider detection, ambiguous-key handling, credential routing, Anthropic messages/pagination, Bluesky URL restrictions, scope, incomplete replies, deterministic frequency/ranking, sampling, evidence validation, direct model requests, key routing, CORS failures, and cancellation. Browser fixture tests exercise model selection, rendering, and error handling. Live paid LLM analysis still requires your credentials.
+Tests cover snapshot round trips, excluded private fields, malformed links, Simcluster scoring, incomplete follow checks, height scales, local provider detection, ambiguous-key handling, credential routing, Anthropic messages/pagination, Bluesky URL restrictions, scope, incomplete replies, deterministic frequency/ranking, sampling, evidence validation, direct model requests, key routing, CORS failures, and cancellation. Browser fixture tests exercise model selection, rendering, and error handling. Live paid LLM analysis still requires your credentials.
 
 References: [Bluesky thread API schema](https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/getPostThread.json), [OpenAI-compatible model list](https://developers.openai.com/api/reference/resources/models/methods/list), [chat completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS).
 
