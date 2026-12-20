@@ -1,9 +1,11 @@
 import { createUsageLedger } from './lib/usage.js';
-import { DEFAULT_AXES, validateAxes } from './lib/axes.js';
+import { DEFAULT_AXES, validateAxes } from './lib/axes.js?v=simcluster-1';
+import { heightScale } from './lib/height.js';
+import { checkUnlisted, coreSize, simclusterScore, snapshotDate, snapshotScore } from './lib/simcluster.js';
 import { createThreadProgress } from './lib/progress.js?v=poster-progress-1';
 import { installGraphGestures } from './lib/gestures.js';
 import { providers, detectProvider, selectProvider } from './lib/providers.js';
-import { listModels, analyze, generateAxes } from './lib/analysis.js?v=session-usage-1';
+import { listModels, analyze, generateAxes } from './lib/analysis.js?v=simcluster-1';
 import { parseThreadURL } from './lib/threads.js';
 
 const $=id=>document.getElementById(id);
@@ -15,12 +17,14 @@ const presets=new Map([['default',DEFAULT_AXES]]);
 let activeAxes=DEFAULT_AXES,presetCounter=0;
 const palette=['#daa1b8','#cfb7f4','#b7ace7','#b8c9ef','#b1dfd1','#c2e6ba','#e6d5a8','#d8bca4','#a6cad5','#d8d5c4'];
 let people=[],selected=0,width=0,height=0,projected=[],yaw=-.5,tilt=.65,zoom=1,demo=true;
+let heightMode='posts',scoreController=null;
+const gold='#ffce7c';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const classified=p=>Number.isFinite(p.potential)&&Number.isFinite(p.outlook);
-const maxCount=()=>Math.max(1,...people.map(p=>p.count));
+const scoreText=p=>p.simcluster?`${p.simcluster.percent}%`:p.simcluster===undefined?'checking…':'unavailable';
 function project(x,z,y=0){
  const rx=x*Math.cos(yaw)-z*Math.sin(yaw),rz=x*Math.sin(yaw)+z*Math.cos(yaw);
- const scale=Math.max(1,Math.min((width-80)/3.7,(height-80)/3.25))*zoom;
+ const scale=Math.max(1,Math.min((width-64)/3,(height-80)/3.25))*zoom;
  // Center the floor in top-down view; reserve headroom only when height is visible.
  const centerY=height*(.5+.12*Math.cos(tilt));
  return {x:width/2+rx*scale,y:centerY+(rz*Math.sin(tilt)-y*Math.cos(tilt))*scale,depth:rz*Math.cos(tilt)+y*Math.sin(tilt)};
@@ -28,11 +32,14 @@ function project(x,z,y=0){
 function line(a,b,color,lineWidth=1){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.stroke();}
 function labelScale(){return width<600?.72:1;}
 function text(label,p,color,size=10){ctx.font=`600 ${size*labelScale()}px system-ui`;ctx.textAlign='center';ctx.lineWidth=width<600?2.5:4;ctx.strokeStyle='#19251e';ctx.strokeText(label,p.x,p.y);ctx.fillStyle=color;ctx.fillText(label,p.x,p.y);}
-function drawAxisLabels(){
+function coversMarker(x,y,w,h){
+ return projected.some(p=>Math.abs(x-p.x)<w/2+11&&Math.abs(y-p.y)<h/2+11);
+}
+function drawAxisLabels(scale){
  const entries=[
   [activeAxes.potential.low.toUpperCase(),project(-1.28,0),'#b5edcb'],[activeAxes.potential.high.toUpperCase(),project(1.28,0),'#b5edcb'],
   [activeAxes.outlook.high.toUpperCase(),project(0,-1.3),'#c8b8ff'],[activeAxes.outlook.low.toUpperCase(),project(0,1.3),'#c8b8ff'],
-  tilt<1.55?['POSTS',project(-1,1,1.95),'#f1d5a5']:['POST HEIGHT HIDDEN',{x:70,y:height-14},'#f1d5a5']
+  tilt<1.55?[scale.title,project(-1,-1,1.95),gold]:[scale.title+' · HEIGHT HIDDEN',{x:0,y:height-14},gold]
  ];
  const placed=[],fontSize=10*labelScale();
  ctx.font=`600 ${fontSize}px system-ui`;
@@ -43,47 +50,92 @@ function drawAxisLabels(){
   // Keep labels readable when rotated axes meet the same viewport edge.
   for(let step=0;step<entries.length*2;step++){
    const candidate=clamp(preferred+(step%2?1:-1)*Math.ceil(step/2)*(h+4),h+6,height-10);
-   if(!placed.some(p=>Math.abs(x-p.x)<(w+p.w)/2+4&&Math.abs(candidate-p.y)<h+4)){y=candidate;break;}
+   if(!coversMarker(x,candidate-fontSize/2,w,h)&&!placed.some(p=>Math.abs(x-p.x)<(w+p.w)/2+4&&Math.abs(candidate-p.y)<h+4)){y=candidate;break;}
   }
+  // Keep displaced labels connected to their original axis endpoints.
+  if(Math.abs(y-preferred)>h&&point.x>=0&&point.x<=width&&point.y>=0&&point.y<=height)
+   line(point,{x,y:y-fontSize/2},color+'88');
   placed.push({x,y,w});
   ctx.fillStyle='#17211ff2';ctx.fillRect(x-w/2,y-fontSize-5,w,h);
   text(label,{x,y},color);
  }
+ return placed;
+}
+function drawMarker(point,person,color,active){
+ const arc=(r,fraction,stroke,weight)=>{
+  ctx.beginPath();ctx.arc(point.x,point.y,r,-Math.PI/2,-Math.PI/2+fraction*Math.PI*2);
+  ctx.strokeStyle=stroke;ctx.lineWidth=weight;ctx.stroke();
+ };
+ if(active)arc(13,1,'#fff',1.25);
+ ctx.beginPath();ctx.arc(point.x,point.y,8,0,Math.PI*2);ctx.fillStyle='#152219';ctx.fill();
+ if(person.simcluster){
+  arc(8,1,'#627068',2);
+  if(person.simcluster.percent>0)arc(8,person.simcluster.percent/100,gold,2.5);
+ }else{
+  ctx.setLineDash([3,3]);arc(8,1,'#c3cec7',1.5);ctx.setLineDash([]);
+ }
+ ctx.beginPath();ctx.arc(point.x,point.y,active?5.5:4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
 }
 function draw(){
  ctx.clearRect(0,0,width,height);
  if(showingProgress)return;
+ const scale=heightScale(people,heightMode);
  for(let n=-1;n<=1.001;n+=.2){line(project(n,-1),project(n,1),'#8bae9326');line(project(-1,n),project(1,n),'#8bae9326');}
  line(project(-1.15,0),project(1.15,0),'#b5edcb88',1.5);line(project(0,-1.15),project(0,1.15),'#c8b8ff88',1.5);
  if(tilt<1.55){
-  line(project(-1,1),project(-1,1,1.8),'#f1d5a5',1.5);
-  const ticks=[...new Set([0,Math.round(maxCount()/2),maxCount()])];
-  ticks.forEach(n=>{const p=project(-1,1,n/maxCount()*1.6);line({x:p.x-4,y:p.y},{x:p.x+4,y:p.y},'#f1d5a5');text(String(n),{x:p.x-15,y:p.y+3},'#f1d5a5',9);});
+  line(project(-1,-1),project(-1,-1,1.8),'#f1d5a5',1.5);
+  scale.ticks.forEach(tick=>{const p=project(-1,-1,tick.height);line({x:p.x-4,y:p.y},{x:p.x+4,y:p.y},'#f1d5a5');text(String(tick.value),{x:p.x-15,y:p.y+3},'#f1d5a5',9);});
  }
- projected=people.map((p,i)=>({...project((p.potential-50)/50,-(p.outlook-50)/50,p.count/maxCount()*1.6),i})).filter(p=>classified(people[p.i])).sort((a,b)=>b.depth-a.depth);
- const labels=[];
- projected.forEach(point=>{
+ projected=people.map((p,i)=>({...project((p.potential-50)/50,-(p.outlook-50)/50,scale.point(p)),i})).filter(p=>classified(people[p.i])).sort((a,b)=>b.depth-a.depth);
+ // Draw stems underneath the rings, and keep the selected point on top.
+ for(const point of projected){
   const person=people[point.i],color=palette[point.i%palette.length],active=selected===point.i;
   const base=project((person.potential-50)/50,-(person.outlook-50)/50);
   line(base,point,color+(active?'bb':'55'),active?2:1);
   ctx.beginPath();ctx.arc(base.x,base.y,2,0,Math.PI*2);ctx.fillStyle=color+'77';ctx.fill();
-  if(active){ctx.beginPath();ctx.arc(point.x,point.y,12,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();}
-  ctx.beginPath();ctx.arc(point.x,point.y,active?7:5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#152219';ctx.lineWidth=2;ctx.stroke();
-  const name=person.name.length>17?person.name.slice(0,16)+'…':person.name;const fontSize=11*labelScale();ctx.font=`${fontSize}px system-ui`;
-  const w=ctx.measureText(name).width;
+ }
+ const labels=drawAxisLabels(scale);
+ const points=[...projected].sort((a,b)=>Number(a.i===selected)-Number(b.i===selected));
+ for(const point of points)drawMarker(point,people[point.i],palette[point.i%palette.length],point.i===selected);
+ // Place the selected name first. Crowded names remain available in the list.
+ const fontSize=11*labelScale();
+ ctx.font=`${fontSize}px system-ui`;ctx.textAlign='center';
+ for(const point of points.reverse()){
+  if(point.x<0||point.x>width||point.y<0||point.y>height)continue;
+  const person=people[point.i],active=selected===point.i;
+  const shortName=person.name.length>17?person.name.slice(0,16)+'…':person.name;
+  const name=active?`${shortName} · ${scoreText(person)}`:shortName;
+  const w=ctx.measureText(name).width,dx=w/2+(active?17:12);
+  const offsets=[[dx,4],[-dx,4],[0,-15],[0,23],[dx,-12],[-dx,-12],[dx,20],[-dx,20]];
   let position;
-  for(const [dx,dy]of [[12,4],[12,-12],[-w-12,4],[12,20],[-w-12,-12]]){
-   const candidate={x:point.x+dx,y:point.y+dy,w};
-   if(candidate.x<4||candidate.x+w>width-4)continue;
-   if(!labels.some(l=>candidate.x<l.x+l.w+4&&candidate.x+w+4>l.x&&Math.abs(candidate.y-l.y)<fontSize+3)){position=candidate;break;}
+  for(const [ox,oy]of offsets){
+   const x=point.x+ox,y=point.y+oy;
+   if(x-w/2<4||x+w/2>width-4||y<fontSize+4||y>height-5)continue;
+   if(coversMarker(x,y-fontSize/3,w,fontSize))continue;
+   if(!labels.some(l=>Math.abs(x-l.x)<(w+l.w)/2+5&&Math.abs(y-l.y)<fontSize+6)){position={x,y,w};break;}
   }
-  position??={x:point.x+12,y:point.y+4,w};labels.push(position);
-  ctx.textAlign='left';ctx.lineWidth=width<600?2.5:4;ctx.strokeStyle='#19251e';ctx.strokeText(name,position.x,position.y);ctx.fillStyle=active?'#fff':'#d5dfd7';ctx.fillText(name,position.x,position.y);
- });
- drawAxisLabels();
+  if(!position&&!active)continue;
+  position??={x:clamp(point.x,w/2+4,width-w/2-4),y:clamp(point.y-16,fontSize+4,height-5),w};
+  labels.push(position);
+  ctx.lineWidth=width<600?2.5:4;ctx.strokeStyle='#19251e';ctx.strokeText(name,position.x,position.y);ctx.fillStyle=active?'#fff':'#d5dfd7';ctx.fillText(name,position.x,position.y);
+ }
  $('empty-plot').hidden=people.some(classified);
 }
 function node(tag,content,className){const el=document.createElement(tag);if(content!==undefined)el.textContent=content;if(className)el.className=className;return el;}
+function showSimcluster(p){
+ const box=$('sim-detail'),score=p.simcluster;
+ const row=node('div',undefined,'score');
+ row.append(node('span','Simcluster score'),node('span',scoreText(p)));
+ box.replaceChildren(row);
+ if(!score){
+  box.append(node('p',score===undefined?'Checking public mutual follows on Bluesky…':'Outside the snapshot. The public follow check did not finish.'));
+  return;
+ }
+ const track=node('div',undefined,'track'),fill=node('div',undefined,'fill');
+ fill.style.width=score.percent+'%';track.append(fill);
+ const source=demo?'Fictional demo':score.group?`${score.group} · snapshot ${snapshotDate}`:'Live Bluesky check · outside snapshot';
+ box.append(track,node('p',`Mutual follows with ${score.mutuals} of ${score.total} core accounts. ${source}.`));
+}
 function select(i){
  selected=i;
  document.querySelectorAll('.person').forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
@@ -93,6 +145,7 @@ function select(i){
   const row=node('div',undefined,'score');row.append(node('span',label),node('span',`${Math.round(p[key])}/100${p.centeredAxes?.includes(key)?' · uncertain':''}`));detail.append(row);
   const track=node('div',undefined,'track'),fill=node('div',undefined,'fill');fill.style.width=`${p[key]??0}%`;fill.style.background=color;track.append(fill);detail.append(track);
  }
+ const sim=node('div');sim.id='sim-detail';detail.append(sim);showSimcluster(p);
  if(p.centeredAxes?.length)detail.append(node('p',`Centered for lack of evidence: ${p.centeredAxes.map(key=>activeAxes[key].name).join(' and ')}. Centered scores indicate uncertainty, not necessarily a neutral view.`));
  detail.append(node('p',`${demo?'Demo estimate':`Model estimate · ${p.confidence} confidence`}. ${p.rationale}`));
  for(const e of p.evidence||[]){
@@ -102,21 +155,74 @@ function select(i){
  }
  draw();
 }
+function updateScoreDisplay(){
+ const pending=people.filter(p=>p.simcluster===undefined).length;
+ const missing=people.filter(p=>p.simcluster===null).length;
+ $('score-state').hidden=!(pending||missing);
+ $('stop-checks').hidden=!pending;
+ const checks=[pending&&`Checking ${pending}`,missing&&`${missing} unavailable`].filter(Boolean).join(' · ');
+ $('score-status').textContent=checks?`Simcluster · ${checks}. Dashed rings mark missing scores and sit on the floor in % view.`:'';
+ $('scores').textContent=people.map((p,i)=>{
+  const button=$('people').children[i];
+  button.title=`${p.name} · ${p.count} ${p.count===1?'post':'posts'} · Simcluster ${scoreText(p)}`;
+  button.setAttribute('aria-label',button.title);
+  return `${p.name}: ${activeAxes.potential.name} ${p.potential??'unknown'}, ${activeAxes.outlook.name} ${p.outlook??'unknown'}, ${p.count} retrieved posts, Simcluster ${scoreText(p)}.`;
+ }).join(' ');
+}
+async function checkScores(unlisted){
+ const controller=new AbortController();
+ scoreController=controller;
+ const pending=new Map(unlisted.map(p=>[p.id,p]));
+ await checkUnlisted([...pending.keys()],{signal:controller.signal,onResult(did,score){
+  const person=pending.get(did);
+  person.simcluster=score;pending.delete(did);
+  if(people[selected]===person)showSimcluster(person);
+  updateScoreDisplay();draw();
+ }});
+ // A new thread, preset or demo may have replaced this crowd during the checks.
+ if(scoreController!==controller)return;
+ scoreController=null;
+ for(const p of pending.values())p.simcluster=null;
+ if(pending.has(people[selected]?.id))showSimcluster(people[selected]);
+ updateScoreDisplay();draw();
+}
 function renderPeople(){
+ scoreController?.abort();scoreController=null;
+ $('graph-settings').hidden=showingProgress;
  const list=$('people');list.replaceChildren();
  people.forEach((p,i)=>{
-  const b=node('button',undefined,'person');b.type='button';b.title=`${p.name}: ${p.count} posts`;
+  // Undefined is pending. Null is an unavailable result and zero is a valid score.
+  if(!demo)p.simcluster=snapshotScore(p.id)??undefined;
+  const b=node('button',undefined,'person');b.type='button';
   const dot=node('span',undefined,'dot');dot.style.background=palette[i%palette.length];b.append(dot,node('span',p.name,'name'),node('span',String(p.count),'count'));b.onclick=()=>select(i);list.append(b);
  });
- $('scores').textContent=people.map(p=>`${p.name}: ${activeAxes.potential.name} ${p.potential??'unknown'}, ${activeAxes.outlook.name} ${p.outlook??'unknown'}, ${p.count} retrieved posts.`).join(' ');
- select(0);
+ updateScoreDisplay();select(0);
+ const unlisted=people.filter(p=>p.simcluster===undefined);
+ if(unlisted.length)checkScores(unlisted);
 }
 function generateDemo(){
  showingProgress=false;progress.hide();canvas.hidden=false;
  const names=['Alex','Morgan','Sam','Riley','Jordan','Casey','Quinn','Avery','Charlie','Taylor','Jamie','Drew','Robin','Skyler','Cameron','Sage','Blake','Reese','Rowan','Emery'];
  people=names.map((name,i)=>({id:`demo-${i}`,name,handle:name.toLowerCase(),potential:Math.round(8+Math.random()*84),outlook:Math.round(8+Math.random()*84),count:1+Math.floor(Math.random()*20),confidence:'low',rationale:'Fictional data for exploring the graph.',evidence:[]})).sort((a,b)=>b.count-a.count);
- demo=true;$('sample').textContent='DEMO · 20 FICTIONAL PEOPLE';$('people-badge').textContent='DEMO';$('coverage').textContent=`${activeAxes.name}. Fictional sample. Height = post count. Analyze a thread to replace this data.`;renderPeople();
+ for(const person of people)person.simcluster=simclusterScore(Math.round(Math.random()*coreSize));
+ demo=true;$('sample').textContent='DEMO · 20 FICTIONAL PEOPLE';$('people-badge').textContent='DEMO';$('coverage').textContent=`${activeAxes.name}. Fictional sample, including Simcluster scores. Analyze a thread to replace this data.`;renderPeople();
 }
+function setHeight(mode){
+ if(mode===heightMode)return;
+ heightMode=mode;
+ $('height-posts').setAttribute('aria-pressed',String(mode==='posts'));
+ $('height-simcluster').setAttribute('aria-pressed',String(mode==='simcluster'));
+ if(tilt>=1.55){tilt=.65;$('top').setAttribute('aria-pressed','false');}
+ updateAxisSummary();draw();
+}
+$('height-posts').onclick=()=>setHeight('posts');
+$('height-simcluster').onclick=()=>setHeight('simcluster');
+$('snapshot-date').textContent=snapshotDate;
+$('score-key').onclick=()=>{
+ $('score-method').hidden=!$('score-method').hidden;
+ $('score-key').setAttribute('aria-expanded',String(!$('score-method').hidden));
+};
+$('stop-checks').onclick=()=>scoreController?.abort();
 function reset(top=false){yaw=top?0:-.5;tilt=top?Math.PI/2:.65;zoom=1;$('top').setAttribute('aria-pressed',String(top));draw();}
 installGraphGestures(canvas,{
  getZoom:()=>zoom,
@@ -188,8 +294,8 @@ $('analysis-form').onsubmit=async event=>{
  finally{busy=false;$('fields').disabled=false;$('shuffle').disabled=false;$('cancel').hidden=true;$('analyze').disabled=!$('model').value;analysisController=null;}
 };
 function updateAxisSummary(){
- $('axis-summary').textContent=`${activeAxes.potential.name}: ${activeAxes.potential.low} → ${activeAxes.potential.high}. ${activeAxes.outlook.name}: ${activeAxes.outlook.low} → ${activeAxes.outlook.high}. Height: retrieved post count.`;
- canvas.setAttribute('aria-label',`3D opinion graph. Drag or use arrow keys to rotate. Pinch, scroll, or use plus and minus to zoom. ${$('axis-summary').textContent} Select people from the list to inspect evidence.`);
+ $('axis-summary').textContent=`${activeAxes.potential.name}: ${activeAxes.potential.low} → ${activeAxes.potential.high}. ${activeAxes.outlook.name}: ${activeAxes.outlook.low} → ${activeAxes.outlook.high}. Height: ${heightScale(people,heightMode).description}.`;
+ canvas.setAttribute('aria-label',`3D opinion graph. Drag or use arrow keys to rotate. Pinch, scroll, or use plus and minus to zoom. ${$('axis-summary').textContent} Gold rings show Simcluster scores. Select people from the list to inspect evidence.`);
 }
 function changePreset(){
  activeAxes=presets.get($('axis-preset').value);updateAxisSummary();

@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Forum Freud</title>
-<link rel="stylesheet" href="style.css?v=session-usage-1">
+<link rel="stylesheet" href="style.css?v=simcluster-1">
 </head>
 <body>
 <main class="workspace" aria-label="Forum Freud">
@@ -32,8 +32,18 @@
 </fieldset>
 <div class="status-row"><p id="status" role="status" aria-live="polite">Demo data. Enter your provider key and a Bluesky thread URL to begin.</p><button id="cancel" type="button" hidden>Cancel</button></div>
 <details id="session-usage"><summary id="usage-summary">Session · 0 tokens · $0.00</summary><div id="usage-breakdown"></div><p class="privacy">Updates as model responses arrive, including axis generation. USD costs are provider-reported when available; other costs are unavailable. Missing usage may include timed-out or cancelled requests that were billed. Totals exclude unreported usage, taxes, and credit-purchase fees. Resets on refresh.</p></details>
-<p class="privacy">Your key is kept in this page’s memory and sent only to the selected provider. No backend or saved keys. The provider must allow browser requests (CORS). Analyze sends this thread’s text to that provider and may incur charges. No DMs or profile history.</p>
+<p class="privacy">Your key stays in this page’s memory and goes only to your provider. It must allow browser requests (CORS) and may charge for analyzing thread text. For posters outside the Simcluster snapshot, the app checks public follows on Bluesky. No DMs or profile history.</p>
 </form></div>
+<div id="graph-settings">
+<div class="graph-row">
+<div class="height-control" role="group" aria-label="Graph height"><span>Height</span>
+<button id="height-posts" type="button" aria-pressed="true">Post count</button><button id="height-simcluster" type="button" aria-pressed="false">Simcluster %</button>
+</div>
+<button type="button" id="score-key" aria-expanded="false" aria-controls="score-method"><span class="ring-key" aria-hidden="true"></span>Rings show Simcluster score</button>
+</div>
+<p id="score-method" hidden>A 25% score means the poster and one in four <a href="https://simcluster.net/about" target="_blank" rel="noopener noreferrer">Simcluster</a> core accounts follow each other. Forum Freud excludes the poster’s own account. The <a href="https://simcluster.net/map" target="_blank" rel="noopener noreferrer">map</a> snapshot from <span id="snapshot-date"></span> supplies the core list and mutual counts for listed accounts. We check public Bluesky follows for other posters. The score measures connections and does not establish membership. Demo scores are fictional.</p>
+<div id="score-state" hidden><span id="score-status" role="status"></span><button type="button" id="stop-checks">Stop checks</button></div>
+</div>
 <div class="canvas-wrap"><div id="thread-progress" hidden>
 <div class="progress-heading"><span class="working-dot"></span><h2 id="progress-title">Discovering posters</h2></div>
 <p id="progress-summary" role="status">Connecting to Bluesky…</p>
@@ -49,5 +59,5 @@
 <div id="people"></div><div id="detail" aria-live="polite"></div><button id="shuffle" type="button">New demo crowd ↗</button>
 </aside>
 </main>
-<script src="app.js?v=session-usage-1" type="module"></script>
+<script src="app.js?v=simcluster-1" type="module"></script>
 </body></html>

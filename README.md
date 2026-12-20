@@ -10,24 +10,37 @@ A Bluesky-only, browser-only app. No backend, Docker, proxy, build step, or runt
 2. Paste an individual public Bluesky post URL (`https://bsky.app/profile/…/post/…`).
 3. The browser fetches the provider's model list. Choose a text chat model, then click **Analyze thread**.
 4. Inspect the top 20 posters, ranked by the number of retrieved posts in that thread. Select a poster to see scores, confidence, rationale, and supporting post links.
+5. Use **Height** above the graph to switch between **Post count** and **Simcluster %**. The switch preserves the ranking, selection, opinion axes and evidence without another model call. Switching height from top-down brings the graph back to 3D.
 
 The initial graph contains **20 fictional demo posters** and works without a key. **New demo crowd** regenerates that sample without network calls. Demo data is always labeled.
 
-The three axes are:
+The default graph uses three axes.
 
 - **Potential:** 0 = little transformative potential; 100 = enormous potential for good or harm.
 - **Outlook:** 0 = catastrophe/extinction; 100 = prosperity/utopia.
-- **Frequency (height):** actual retrieved post count, computed in the browser—not estimated by the LLM.
+- **Height** defaults to the retrieved post count. **Simcluster %** uses a fixed scale from 0 to 100. The browser calculates both values.
 
 Drag or use arrow keys to rotate, pinch with two fingers, scroll, or use +/− to zoom, and press 0 to reset. Mobile graph labels use a smaller font; one finger rotates and two fingers zoom without rotating. Top-down view hides height; counts remain in the people list. Every top-20 poster is plotted. One post can support a directional estimate. Weak or ambiguous evidence is placed near the center independently on each axis; missing evidence or legacy null scores use 50 (the graph origin), with uncertain fallbacks labeled in the details. A centered position does not necessarily mean an explicitly neutral view. Starting analysis clears the previous graph and people. The graph panel shows discovered posters with animated, deduplicated retrieved-post counts (up to 20 cards), then a model-analysis stage with red cards for active requests, green cards for completed assessments, a completion counter, and elapsed time. Each request assesses one poster, with at most two concurrent requests and a five-minute timeout per request (retrieval and model listing retain two-minute timeouts). This sends up to 20 model requests and repeats the prompt for each, which can increase token costs; there are no automatic retries. The active color indicates an outstanding request, not visibility into the model’s internal reasoning. The finished graph appears only after validated results arrive. Failed or cancelled analysis leaves a stopped progress view; retry or load a new demo crowd. Reduced-motion preferences disable the animations.
+
+## Simcluster score
+
+Gold arcs around the dots show the score even in post-count and top-down views. A half ring means 50%. Select a dot or name to see the percentage, the number of mutual follows and the data source. The number beside each name in the list stays the retrieved post count.
+
+The score measures the percentage of [Simcluster core accounts](https://simcluster.net/about) that share a mutual follow with a poster. Divide the number of these mutual connections by the number of core accounts other than the poster, then multiply by 100 and round to one decimal place. For example, 104 mutuals out of a possible 228 give a score of 45.6%. This is an app-defined connection measure. It makes no claim about membership, opinions, the labeler's depth metric or how often people interact.
+
+- **Snapshot.** The [public map data](https://simcluster.net/graph/simcluster.json) from 2026-12-19 includes 229 Simcluster core accounts and 308 Simfriends. We match by stable Bluesky DID so handle changes are harmless. Both groups use their saved mutuals with the core. Core accounts have 228 possible connections and everyone else has 229. The app bundles only IDs, counts by group and the date. It makes no requests to simcluster.net.
+- **Outside the snapshot.** After analysis, the browser checks both directions of public follows against the same core list using Bluesky's [getRelationships](https://atproto.blue/models/app/bsky/graph/getRelationships/) endpoint. The graph is usable during checks. At 30 accounts per request this takes up to 8 requests per unlisted poster (160 for 20), with at most three concurrent, six seconds per request and a 25-second overall limit. A rate limit stops outstanding checks. **Stop checks**, starting another analysis, changing presets or loading a demo also cancels them. Live and saved follows may reflect different dates.
+- **Missing scores.** Dashed rings mark pending or unavailable data, plotted at the base when height uses Simcluster. Failed or incomplete responses never count as zero. A measured zero has a solid ring with no gold arc. The demo uses fictional counts and makes no external requests.
+
+To refresh the saved data, run `node scripts/update-simcluster.mjs` with Node.js 22+, review the generated `lib/simcluster-data.js`, update the date and counts here, and run `npm test`. The script reads the map's core view and counts each mutual pair for the appropriate endpoints. The snapshot does not update automatically. [Source and format](https://github.com/dame-is/simcluster/blob/82003f860886da65b0322f633c3b6390a32f5b43/scripts/build-graph-sample.mjs) · [MIT notice](lib/simcluster-LICENSE.txt).
 
 ## Architecture and key handling
 
 ```text
 Browser on GitHub Pages
-  ├── public.api.bsky.app: retrieve the linked thread, without credentials
+  ├── public.api.bsky.app: retrieve the thread and check public follows without credentials
   ├── selected LLM provider: list models and analyze posts directly
-  └── local computation: counts, top 20, evidence checks, and 3D rendering
+  └── local computation: counts, top 20, Simcluster scores, evidence checks, and 3D rendering
 ```
 
 The API key is held only in the current page's memory and sent in the Authorization header directly to the selected provider’s built-in endpoint. The app does not use localStorage, sessionStorage, cookies, analytics, or an intermediary server. The key is never sent to Bluesky or GitHub. No requests are made on initial load except the app's own static assets. Credentials are not embedded in the repository. The page code can access an entered key while running; use only a site and provider you trust.
@@ -41,7 +54,7 @@ Provider presets include OpenAI, Anthropic, OpenRouter, Groq, xAI, Google Gemini
 ## Scope and limitations
 
 - Only the linked Bluesky post and its descendants connected by reply edges are included. A reply URL stays within that reply's branch. Ancestors, siblings outside the branch, feeds, profiles, DMs, X URLs, and other sites are excluded.
-- Handles are resolved through Bluesky's public API. `getPostThread` uses `parentHeight=0`; missing descendant subtrees are fetched separately. Linked articles, embedded quoted posts, images, videos, and profile history are not fetched or interpreted. Analysis is text-only.
+- Handles are resolved through Bluesky's public API. `getPostThread` uses `parentHeight=0`; missing descendant subtrees are fetched separately. Linked articles, embedded quoted posts, images, videos, and profile history are not fetched or interpreted. Opinion analysis is text-only. Public follow checks are separate and the model never receives the computed Simcluster scores.
 - Retrieval is limited to **500 posts and 40 thread requests**. Bluesky may hide, delete, or cap replies and does not guarantee exhaustive pagination. Detected incomplete coverage is labeled; all counts and rankings refer to **retrieved** posts. The root post counts as one post. Ties use stable author IDs.
 - The model receives only the top posters' supplied text, grouped under temporary author labels. Names/handles are omitted from the grouping metadata to reduce reputation-based judgments, though platform IDs and text itself can still identify authors.
 - Model input is bounded to 6,000 characters per author and 2,000 per post. Sampling is disclosed; frequency still counts all retrieved posts.
@@ -65,7 +78,7 @@ npm test
 
 No package installation is needed. Keep GitHub Pages set to deploy `main` from `/ (root)`. Publish `index.html`, `style.css`, `app.js`, the `lib/` folder, and `.nojekyll`. Relative imports work under `/ai_cagematch/`. There is no backend URL to configure.
 
-Tests cover local provider detection, ambiguous-key handling, credential routing, Anthropic messages/pagination, Bluesky URL restrictions, scope, incomplete replies, deterministic frequency/ranking, sampling, evidence validation, direct model requests, key routing, CORS failures, and cancellation. Browser fixture tests exercise model selection, rendering, and error handling. Live paid LLM analysis still requires your credentials.
+Tests cover Simcluster scoring, incomplete follow checks, height scales, local provider detection, ambiguous-key handling, credential routing, Anthropic messages/pagination, Bluesky URL restrictions, scope, incomplete replies, deterministic frequency/ranking, sampling, evidence validation, direct model requests, key routing, CORS failures, and cancellation. Browser fixture tests exercise model selection, rendering, and error handling. Live paid LLM analysis still requires your credentials.
 
 References: [Bluesky thread API schema](https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/getPostThread.json), [OpenAI-compatible model list](https://developers.openai.com/api/reference/resources/models/methods/list), [chat completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS).
 

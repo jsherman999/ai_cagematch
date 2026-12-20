@@ -45,3 +45,25 @@ textarea{font:inherit;font-size:12px;width:100%;min-width:0;color:#e2eaf2;border
 #session-usage{margin-top:12px;font-size:10px;color:var(--muted)}
 #session-usage summary{font-size:10px;font-variant-numeric:tabular-nums;color:#afbecd}
 #usage-breakdown p{font-size:11px;overflow-wrap:anywhere;margin:8px 0}
+
+/* The height switch only changes the projection. Gold arcs stay visible in every view. */
+:root{--gold:#ffce7c}
+#graph-settings{padding:12px 20px 0}
+.graph-row,.height-control,#score-state{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.graph-row{justify-content:space-between}
+.height-control{gap:0;font-size:11px;color:#c3d6c8}
+.height-control>span{margin-right:10px}
+.height-control button{padding:6px 11px;border-radius:5px 0 0 5px}
+.height-control button+button{border-radius:0 5px 5px 0;margin-left:-1px}
+.height-control button[aria-pressed=true]{background:#384638;color:#fff0d5;border-color:#a39369;position:relative}
+#score-key{background:none;border:0;display:flex;align-items:center;gap:7px;color:#e8deca;padding:6px 0}
+#score-key::after{content:"▸";color:var(--muted)}
+#score-key[aria-expanded=true]::after{content:"▾"}
+#score-key:hover,#score-method a{color:var(--gold)}
+.ring-key{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle,var(--mint) 0 3px,var(--panel) 3.5px 5px,transparent 5.5px),conic-gradient(var(--gold) 65%,#617168 65%)}
+#score-method,#score-state{font-size:11px;color:#b6c6bb;margin:9px 0 0}
+#stop-checks{padding:3px 7px}
+#sim-detail .score span:last-child{font-variant-numeric:tabular-nums;color:var(--gold)}
+#sim-detail .fill{background:var(--gold)}
+#sim-detail p{margin-top:5px}
+@media(max-width:760px){#graph-settings{padding:12px 14px 0}.graph-row{gap:4px}}
