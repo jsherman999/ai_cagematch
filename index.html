@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Forum Freud</title>
-<link rel="stylesheet" href="style.css?v=share-1">
+<link rel="stylesheet" href="style.css?v=cards-1">
 </head>
 <body>
 <main class="workspace" aria-label="Forum Freud">
@@ -45,6 +45,7 @@
 <button id="height-posts" type="button" aria-pressed="true">Post count</button><button id="height-simcluster" type="button" aria-pressed="false">Simcluster %</button>
 </div>
 <button type="button" id="score-key" aria-expanded="false" aria-controls="score-method"><span class="ring-key" aria-hidden="true"></span>Rings show Simcluster score</button>
+<label class="preview-option" title="Use the public graph preview service when someone opens the link. Uncheck for a direct GitHub Pages link."><input id="with-preview" type="checkbox" checked>Bluesky preview</label>
 <button type="button" id="share-graph" class="primary" title="Copy a public snapshot of this graph and its current view" disabled>Share graph</button>
 </div>
 <p id="share-feedback" role="status" hidden></p>
@@ -67,5 +68,5 @@
 <div id="people"></div><div id="detail" aria-live="polite"></div><button id="shuffle" type="button">New demo crowd ↗</button>
 </aside>
 </main>
-<script src="app.js?v=share-1" type="module"></script>
+<script src="app.js?v=cards-1" type="module"></script>
 </body></html>

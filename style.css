@@ -69,7 +69,9 @@ textarea{font:inherit;font-size:12px;width:100%;min-width:0;color:#e2eaf2;border
 @media(max-width:760px){#graph-settings{padding:12px 14px 0}.graph-row{gap:4px}}
 
 #share-graph{padding:6px 14px;white-space:nowrap}
-#score-key{margin-left:auto}
+#score-key{margin-right:auto}
+.preview-option{display:flex;flex-direction:row;align-items:center;white-space:nowrap;color:#c3d6c8;cursor:pointer}
+.preview-option input{width:14px;height:14px;margin:0;accent-color:var(--mint)}
 #share-feedback{font-size:12px;margin:9px 0 0;color:var(--mint)}
 #share-url{margin-top:8px}
 #snapshot-banner{padding:0 20px 18px}
@@ -79,9 +81,11 @@ textarea{font:inherit;font-size:12px;width:100%;min-width:0;color:#e2eaf2;border
 #snapshot-banner a,#detail .post-link{color:var(--mint);font-size:12px}
 #detail .post-link{display:block;margin:5px 0}
 .snapshot .canvas-wrap{height:clamp(440px,64vh,830px)}
-@media(max-width:980px){
+@media(max-width:1070px){
  #share-graph{order:1}
- #score-key{order:2;margin-left:0}
+ #score-key{order:2;margin:0}
+ .preview-option{order:3}
+
 }
 @media(max-width:760px){
  #snapshot-banner{padding:0 14px 14px}

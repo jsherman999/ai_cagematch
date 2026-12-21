@@ -2,7 +2,7 @@
 
 **[Open the app on GitHub Pages](https://jsherman999.github.io/ai_cagematch/)**
 
-A Bluesky-only, browser-only app. No backend, Docker, proxy, build step, or runtime dependencies are required.
+The browser retrieves and analyzes public Bluesky threads and displays interactive graphs on GitHub Pages. The app runs from static files with no build step. An optional public service generates Bluesky preview cards for shared links.
 
 ## Use
 
@@ -11,7 +11,7 @@ A Bluesky-only, browser-only app. No backend, Docker, proxy, build step, or runt
 3. The browser fetches the provider's model list. Choose a text chat model, then click **Analyze thread**.
 4. Inspect the top 20 posters, ranked by the number of retrieved posts in that thread. Select a poster to see scores, confidence, rationale, and supporting post links.
 5. Use **Height** above the graph to switch between **Post count** and **Simcluster %**. The switch preserves the ranking, selection, opinion axes and evidence without another model call. Switching height from top-down brings the graph back to 3D.
-6. Choose **Share graph** to copy a snapshot link. Paste it into a Bluesky post or reply. Anyone with the link can open the interactive graph without an API key.
+6. Leave **Bluesky preview** checked and choose **Share graph**. Paste the copied link into a Bluesky post or reply and leave the preview card attached. Anyone with the link can open the interactive graph without an API key.
 
 The initial graph contains **20 fictional demo posters** and works without a key. **New demo crowd** regenerates that sample without network calls. Demo data is always labeled.
 
@@ -27,11 +27,19 @@ Drag or use arrow keys to rotate, pinch with two fingers, scroll, or use +/− t
 
 **Share graph** becomes available when the graph is ready. Wait for Simcluster checks to finish or choose **Stop checks** to share with remaining scores marked unavailable. If the browser blocks clipboard access, the app selects the full link for manual copying. Pasting the complete URL into the Bluesky composer lets it [shorten the visible text while retaining the link destination](https://github.com/bluesky-social/social-app/blob/main/src/lib/strings/rich-text-manip.ts). Some other clients can truncate long URLs or remove the fragment.
 
-A shared link opens directly on the graph. Readers can rotate, zoom, switch height, select posters and share a different view. The link freezes the analyzed crowd, post counts, confidence and uncertainty, opinion scores, Simcluster counts and denominators, axis labels, camera and selection. Links to the source thread and supporting posts open Bluesky separately. Demo snapshots stay labeled as fictional. Opening a snapshot only loads the site's static assets. New replies, changes in the Simcluster directory and follow changes do not change an existing snapshot.
+- **Bluesky preview** is on by default. When the URL is fetched, the public ChatGPT Site at `forum-freud-graphs.jsherman999.chatgpt.site` reads the snapshot from the URL path and serves Open Graph metadata and a 1200 × 630 PNG of the saved graph. It uses the same plot renderer as the viewer, with a limited font that may substitute some characters and emoji. Browsers continue to the interactive GitHub Pages viewer. [Bluesky stores cards with posts](https://github.com/bluesky-social/bsky-docs/blob/main/docs/advanced-guides/posts.md#website-card-embeds). To add a preview to an older snapshot, open it and share it again in a new post or reply.
+- **Uncheck Bluesky preview** for a direct GitHub Pages link. This keeps the snapshot in the URL [fragment](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment) after `?view#graph=1.`, which the server and preview crawler never receive. These links work independently of the preview service and have no graph-specific preview.
+
+Readers can rotate, zoom, switch height, select posters and share a different view. The link freezes the analyzed crowd, post counts, confidence and uncertainty, opinion scores, Simcluster counts and denominators, axis labels, camera and selection. Links to the source thread and supporting posts open Bluesky separately. Demo snapshots stay labeled as fictional. Opening a snapshot makes no model or Bluesky API requests. New replies, changes in the Simcluster directory and follow changes do not change an existing snapshot.
 
 **Treat the link as public.** It contains display names, handles, visible axis labels, scores, analysis time and public post references. It excludes provider credentials, usage records, axis instructions, quoted text, model rationale and other post text. Anyone with a copy can read or modify the encoded data. The viewer cannot authenticate the sender or verify the estimates. There is no server-side snapshot to revoke or delete.
 
-The browser encodes a versioned, compressed snapshot after `?view#graph=1.`. No database, link shortener or GitHub write access is involved. The viewer validates the data and limits decompression to 48 KiB. If the fragment would exceed 6,000 characters, the app first drops individual supporting-post links while keeping the source thread. If the graph still exceeds that limit, it reports an error. Sharing and viewing require browsers supporting the [Compression Streams API](https://developer.mozilla.org/en-US/docs/Web/API/Compression_Streams_API).
+The browser encodes a versioned, compressed snapshot locally. No database, link shortener or GitHub write access is involved. Preview URLs and images can appear in server logs and caches. The viewer validates the data and limits decompression to 48 KiB. If the fragment would exceed 6,000 characters, the app first drops individual supporting-post links while keeping the source thread. If the graph still exceeds that limit, it reports an error. Sharing and viewing require browsers supporting the [Compression Streams API](https://developer.mozilla.org/en-US/docs/Web/API/Compression_Streams_API).
+
+## HTTP 429 errors
+
+- **Provider analysis.** The browser sends up to 20 model requests, two at a time. A provider can throttle requests or tokens even after successful thread retrieval. The app names the provider and, when available, shows a retry delay or a specific quota or spending-limit message. For [OpenAI errors](https://developers.openai.com/api/docs/guides/error-codes), wait for temporary throttling to clear or check [API limits](https://platform.openai.com/settings/organization/limits) and [billing](https://platform.openai.com/settings/organization/billing/overview) for the project. The app never automatically retries billable calls.
+- **Bluesky.** Thread retrieval and follow checks use the [public AppView](https://github.com/bluesky-social/bsky-docs/blob/main/docs/advanced-guides/rate-limits.md). Bluesky does not publish a fixed request allowance for this endpoint. If retrieval is limited, wait before running the analysis again. If the later Simcluster checks are limited, the app stops them, keeps the graph and marks unfinished scores unavailable.
 
 ## Simcluster score
 
@@ -87,7 +95,9 @@ Open http://localhost:8000. For tests, use Node.js 22+:
 npm test
 ```
 
-No package installation is needed. Keep GitHub Pages set to deploy `main` from `/ (root)`. Publish `index.html`, `style.css`, `app.js`, the `lib/` folder, and `.nojekyll`. Relative imports work under `/ai_cagematch/`. There is no backend URL to configure.
+No package installation is needed. Keep GitHub Pages set to deploy `main` from `/ (root)`. Publish `index.html`, `style.css`, `app.js`, the `lib/` folder, and `.nojekyll`. Relative imports work under `/ai_cagematch/`.
+
+The preview worker is deployed separately through ChatGPT Sites. Its `/g/1.<snapshot>` page points to `/image/1.<snapshot>.png` and opens the production GitHub Pages viewer. When changing the snapshot format or plot, keep the worker's copies in `worker/map/` in sync with the relevant modules in `lib/` and preserve decoding for older links. When testing on a fork, uncheck **Bluesky preview** to open snapshots on the current host.
 
 Tests cover snapshot round trips, excluded private fields, malformed links, Simcluster scoring, incomplete follow checks, height scales, local provider detection, ambiguous-key handling, credential routing, Anthropic messages/pagination, Bluesky URL restrictions, scope, incomplete replies, deterministic frequency/ranking, sampling, evidence validation, direct model requests, key routing, CORS failures, and cancellation. Browser fixture tests exercise model selection, rendering, and error handling. Live paid LLM analysis still requires your credentials.
 

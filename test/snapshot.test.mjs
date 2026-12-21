@@ -116,3 +116,16 @@ test('very large references can be dropped without losing any people or changing
   assert.ok(saved.people.every(p => p.evidence.length === 0));
   assert.equal(g.people[0].evidence.length, 3);
 });
+
+test('the public card and original GitHub Pages links carry identical, credential-free graph data', async () => {
+  const g = graph();
+  const direct = new URL(await snapshotLink(g, base));
+  const card = new URL(await snapshotLink(g, base + '?key=do-not-include', { preview: true }));
+  assert.equal(card.origin, 'https://forum-freud-graphs.jsherman999.chatgpt.site');
+  assert.equal(card.search + card.hash, '');
+  assert.equal(card.pathname, '/g/' + direct.hash.slice('#graph='.length));
+  const fromPreview = await readSnapshot('#graph=' + card.pathname.slice(3));
+  assert.deepEqual(fromPreview, await readSnapshot(direct.hash));
+  g.view.heightMode = 'posts';
+  assert.notEqual(await snapshotLink(g, base, { preview: true }), card.href);
+});
